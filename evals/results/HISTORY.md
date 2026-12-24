@@ -36,8 +36,10 @@ demo, so Flash-Lite is the default.
 
 - The same person wrote the cases and tuned the prompt, so there's a risk of overfitting. A held-out
   set written separately would be a stronger test.
-- Each case ran once. The v2 → v3 loop shows the agent is non-deterministic even at temperature 0;
-  repeated runs per case would measure consistency.
+- v3 ran each case once locally; the first nightly CI run (fresh GitHub runner, no cache) reproduced
+  **25/25** with no regressions. That's two independent runs. The v2 → v3 loop shows the agent is
+  non-deterministic even at temperature 0, so more repeated runs per case would measure consistency
+  properly.
 - One policy document. The page-chunked Star Health policy has no labelled cases yet.
 - "Citation recall" checks the must-cite clauses only. Extra citations (for example definitions
   like 2.1.36 Portability) aren't penalised.
