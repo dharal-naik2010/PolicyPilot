@@ -4,6 +4,8 @@
     python -m evals.run --tag smoke          # the small CI subset
     python -m evals.run --ids spec-01,ped-02 --no-cache
     python -m evals.run --tag smoke --min-accuracy 0.66   # exit 1 below threshold
+    python -m evals.run --no-cache --baseline evals/results/v3-forced-exit.json --max-drop 0.08
+                                             # drift check: exit 1 if accuracy fell >8 points
 
 Results are cached per case (keyed on model + system prompt + agent code + query), so
 re-runs only call the API for new or changed cases.
@@ -12,6 +14,7 @@ re-runs only call the API for new or changed cases.
 import argparse
 import hashlib
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -115,15 +118,31 @@ def summarize(rows: list[dict]) -> dict:
     }
 
 
+def compare_to_baseline(rows: list[dict], baseline_path: Path) -> dict:
+    """Which cases flipped since the baseline run, and how far accuracy moved."""
+    baseline = json.loads(baseline_path.read_text())
+    before = {r["id"]: r["correct"] for r in baseline["rows"]}
+    shared = [r for r in rows if r["id"] in before]
+    return {
+        "baseline": baseline_path.stem,
+        "baseline_model": baseline["summary"]["model"],
+        "baseline_accuracy": _mean([before[r["id"]] for r in shared]),
+        "accuracy": _mean([r["correct"] for r in shared]),
+        "regressions": [r["id"] for r in shared if before[r["id"]] and not r["correct"]],
+        "fixes": [r["id"] for r in shared if not before[r["id"]] and r["correct"]],
+    }
+
+
 def _pct(x: float | None) -> str:
     return "n/a" if x is None else f"{x:.0%}"
 
 
-def write_report(rows: list[dict], summary: dict, name: str) -> Path:
+def write_report(
+    rows: list[dict], summary: dict, name: str, comparison: dict | None = None
+) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
-    (RESULTS_DIR / f"{name}.json").write_text(
-        json.dumps({"summary": summary, "rows": rows}, indent=2)
-    )
+    payload = {"summary": summary, "rows": rows, "comparison": comparison}
+    (RESULTS_DIR / f"{name}.json").write_text(json.dumps(payload, indent=2))
     correct = sum(r["correct"] for r in rows)
     lines = [
         f"# PolicyPilot eval: {name}",
@@ -141,6 +160,16 @@ def write_report(rows: list[dict], summary: dict, name: str) -> Path:
         f"| Avg tokens / case | {summary['avg_tokens'] or 0:,.0f} |",
         f"| Avg latency / case | {summary['avg_latency_s'] or 0:.0f}s |",
         "",
+    ]
+    if comparison:
+        lines += [
+            f"**Drift vs `{comparison['baseline']}`** ({comparison['baseline_model']}): accuracy "
+            f"{_pct(comparison['baseline_accuracy'])} → {_pct(comparison['accuracy'])}. "
+            f"Regressions: {', '.join(comparison['regressions']) or 'none'}. "
+            f"Fixed: {', '.join(comparison['fixes']) or 'none'}.",
+            "",
+        ]
+    lines += [
         "| Case | Expected | Got | Must cite | Cited | Tokens |",
         "|---|---|---|---|---|---|",
     ]
@@ -163,6 +192,10 @@ def main() -> None:
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--min-accuracy", type=float)
     parser.add_argument("--name", help="report name (default: tag or 'full')")
+    parser.add_argument("--baseline", type=Path, help="earlier results JSON to compare against")
+    parser.add_argument(
+        "--max-drop", type=float, default=0.0, help="allowed accuracy drop vs --baseline"
+    )
     args = parser.parse_args()
 
     cases = load_cases(args.tag, args.ids)
@@ -187,13 +220,23 @@ def main() -> None:
     if not rows:
         sys.exit("no cases ran")
     summary = summarize(rows)
-    report = write_report(rows, summary, args.name or args.tag or "full")
+    comparison = compare_to_baseline(rows, args.baseline) if args.baseline else None
+    report = write_report(rows, summary, args.name or args.tag or "full", comparison)
     print(
         f"\naccuracy {_pct(summary['accuracy'])} | citation recall "
         f"{_pct(summary['citation_recall'])} | report: {report}"
     )
+    if step_summary := os.getenv("GITHUB_STEP_SUMMARY"):  # show the report on the CI run page
+        with open(step_summary, "a") as f:
+            f.write(report.read_text())
+
     if args.min_accuracy is not None and (summary["accuracy"] or 0) < args.min_accuracy:
         sys.exit(f"accuracy below {args.min_accuracy:.0%}")
+    if comparison:
+        print(f"regressions vs baseline: {comparison['regressions'] or 'none'}")
+        drop = (comparison["baseline_accuracy"] or 0) - (comparison["accuracy"] or 0)
+        if drop > args.max_drop:
+            sys.exit(f"DRIFT: accuracy fell {drop:.0%} vs {comparison['baseline']}")
     if len(rows) < len(cases):
         sys.exit(f"only {len(rows)}/{len(cases)} cases ran")
 

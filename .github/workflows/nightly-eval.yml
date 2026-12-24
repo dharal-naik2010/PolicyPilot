@@ -1,0 +1,42 @@
+name: Nightly eval (drift)
+
+# Model providers update hosted models without notice. Re-running the full labelled eval
+# every night catches "model drift": accuracy dropping although our code did not change.
+# A failed run is the alert (GitHub emails the repo owner).
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST
+  workflow_dispatch:
+
+jobs:
+  full-eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check for API key
+        id: key
+        run: echo "present=$([ -n "$GEMINI_API_KEY" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - name: Install
+        if: steps.key.outputs.present == 'true'
+        run: pip install uv && uv pip install --system -r requirements.txt
+      - name: Download and index the policy
+        if: steps.key.outputs.present == 'true'
+        run: python -m policypilot.bootstrap
+      - name: Full eval vs baseline (fail if accuracy drops more than 2 cases)
+        if: steps.key.outputs.present == 'true'
+        run: >
+          python -m evals.run --no-cache --name nightly
+          --baseline evals/results/v3-forced-exit.json --max-drop 0.08
+      - name: Upload eval report
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-eval-${{ github.run_id }}
+          path: evals/results/nightly.*
+          retention-days: 30
