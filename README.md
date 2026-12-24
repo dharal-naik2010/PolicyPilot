@@ -79,7 +79,7 @@ Hosted models change underneath you, and prompts are code, so the pipeline treat
 | **Eval gate on every push and PR**: 3 real claims, must score ≥66% to merge | [`ci.yml`](.github/workflows/ci.yml) → `eval-smoke` |
 | **Nightly drift detection**: all 25 claims re-run against the committed baseline; the job fails (and GitHub emails) if accuracy drops more than 2 cases, and the report lists exactly which cases flipped | [`nightly-eval.yml`](.github/workflows/nightly-eval.yml), `evals/run.py --baseline` |
 | **Continuous delivery**: every merge to `main` publishes a versioned image (`:sha` and `:latest`) to GitHub Container Registry | `ci.yml` → `docker` |
-| **Observability**: per-query tokens, LLM calls, latency, estimated cost and guardrail hits, with a monitoring page in the app | `policypilot/telemetry.py`, `pages/1_📊_Monitoring.py` |
+| **Observability**: per-query tokens, LLM calls, latency, estimated cost and guardrail hits, with a monitoring page in the app | `policypilot/telemetry.py`, `ui/monitoring.py` |
 | **Reproducible evals**: results cached on model + prompt + agent-code hash, so changing any of them re-runs exactly what it affects | `evals/run.py` |
 
 ## Run it
@@ -121,7 +121,7 @@ policypilot/
   prompts/         system prompt, versioned separately from code
 evals/             labelled cases, runner (with drift check), injection test, results history
 app.py             Streamlit UI
-pages/             monitoring dashboard (query telemetry + eval history)
+ui/                Streamlit pages: assess a claim, monitoring dashboard
 .github/workflows/ CI (lint, tests, image build + GHCR push, eval gate) and nightly drift eval
 learning/          the first scripts written while learning the Gemini API
 ```

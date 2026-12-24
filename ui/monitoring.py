@@ -10,8 +10,6 @@ import streamlit as st
 
 from policypilot.telemetry import LOG_PATH
 
-st.set_page_config(page_title="PolicyPilot · Monitoring", page_icon="📊", layout="wide")
-
 SERIES = "#257de0"  # categorical slot 1 of the validated reference palette (single series)
 GRID = "#e5e5e5"
 RESULTS_DIR = Path("evals/results")
