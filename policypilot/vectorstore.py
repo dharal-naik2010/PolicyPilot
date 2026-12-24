@@ -16,6 +16,7 @@ from policypilot.config import (
     EMBED_CACHE,
     EMBED_DIM,
     EMBED_MODEL,
+    QUERY_EMBED_CACHE,
     get_client,
 )
 
@@ -36,13 +37,18 @@ def _cache_key(text: str, task_type: str) -> str:
     return hashlib.sha256(f"{EMBED_MODEL}|{EMBED_DIM}|{task_type}|{text}".encode()).hexdigest()
 
 
-def _load_cache() -> dict[str, list[float]]:
-    path = Path(EMBED_CACHE)
+def _cache_file(task_type: str) -> Path:
+    # Document vectors are committed (cold starts need them); query vectors stay local.
+    return Path(EMBED_CACHE if task_type == "RETRIEVAL_DOCUMENT" else QUERY_EMBED_CACHE)
+
+
+def _load_cache(task_type: str) -> dict[str, list[float]]:
+    path = _cache_file(task_type)
     return json.loads(path.read_text()) if path.exists() else {}
 
 
-def _save_cache(cache: dict[str, list[float]]) -> None:
-    path = Path(EMBED_CACHE)
+def _save_cache(cache: dict[str, list[float]], task_type: str) -> None:
+    path = _cache_file(task_type)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(cache))
 
@@ -53,7 +59,7 @@ def embed(texts: list[str], task_type: str) -> list[list[float]]:
     Cached on disk by text hash. Uncached texts are sent in batches, throttled so we
     stay under the free tier's per-minute limit (every text in a batch counts).
     """
-    cache = _load_cache()
+    cache = _load_cache(task_type)
     keys = [_cache_key(t, task_type) for t in texts]
     missing = [(k, t) for k, t in dict(zip(keys, texts, strict=True)).items() if k not in cache]
 
@@ -68,7 +74,7 @@ def embed(texts: list[str], task_type: str) -> list[list[float]]:
         )
         for (key, _), emb in zip(batch, result.embeddings, strict=True):
             cache[key] = emb.values
-        _save_cache(cache)
+        _save_cache(cache, task_type)
 
     return [cache[k] for k in keys]
 
