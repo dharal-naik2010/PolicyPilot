@@ -13,7 +13,7 @@ the insurer's policy wording, finds the 24-month waiting period for joint replac
 grounded in retrieved text.** It went from 84% to 100% over three measured iterations; the
 [eval history](evals/results/HISTORY.md) explains what each failure taught.
 
-<!-- Live demo: add the Streamlit Community Cloud link here after deploying -->
+**▶ Live demo: [policypilot-llm.streamlit.app](https://policypilot-llm.streamlit.app)** (runs on Gemini's free tier, so it may ask you to wait a minute when busy)
 
 ## How it works
 

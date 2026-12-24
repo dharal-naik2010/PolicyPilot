@@ -22,6 +22,7 @@ from google.genai import errors  # noqa: E402
 from policypilot.agent import run_agent  # noqa: E402
 from policypilot.bootstrap import ensure_index  # noqa: E402
 from policypilot.config import DEFAULT_SOURCE, MODEL  # noqa: E402
+from policypilot.quota import quota_kind  # noqa: E402
 from policypilot.telemetry import log_result  # noqa: E402
 from policypilot.tools import format_inr  # noqa: E402
 from policypilot.vectorstore import get_clause_text, index_pdf, list_sources  # noqa: E402
@@ -100,8 +101,17 @@ if st.button("Assess claim", type="primary", disabled=not claim.strip()):
         try:
             result = run_agent(claim.strip(), source=source)
         except errors.APIError as exc:
-            if exc.code == 429:
-                st.error("The free-tier Gemini quota is used up. Please try again later.")
+            kind = quota_kind(exc)
+            if kind == "per-minute":
+                st.warning(
+                    "The demo runs on Gemini's free tier, which allows only a few requests per "
+                    "minute, and it's busy right now. Please wait a minute and try again."
+                )
+            elif kind == "daily":
+                st.error(
+                    "Today's free-tier Gemini quota for this demo is used up. It resets daily; "
+                    "please try again tomorrow, or run it locally with your own key."
+                )
             else:
                 st.error(f"Gemini API error {exc.code}: {exc.message}")
             st.stop()

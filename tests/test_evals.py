@@ -38,7 +38,7 @@ def test_score_checks_decision_citations_and_grounding():
 
 
 def test_describe_error_names_the_quota():
-    from evals.run import _describe_error
+    from policypilot.quota import describe_error as _describe_error
 
     daily = Exception("429 ... 'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' ...")
     minute = Exception("429 ... 'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'")

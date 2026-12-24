@@ -15,7 +15,6 @@ import argparse
 import hashlib
 import json
 import os
-import re
 import sys
 import time
 from pathlib import Path
@@ -23,6 +22,7 @@ from pathlib import Path
 from policypilot import agent as agent_module
 from policypilot.agent import SYSTEM_PROMPT, run_agent
 from policypilot.config import DEFAULT_SOURCE, MODEL
+from policypilot.quota import describe_error
 from policypilot.schemas import AgentResult
 
 ROOT = Path(__file__).parent
@@ -185,16 +185,6 @@ def write_report(
     return path
 
 
-def _describe_error(exc: Exception) -> str:
-    """Short error text that keeps the part that matters: which quota was hit."""
-    text = str(exc)
-    quotas = re.findall(r"'quotaId': '([^']+)'", text)
-    if quotas:
-        kind = "daily" if any("PerDay" in q for q in quotas) else "per-minute"
-        return f"{kind} quota exhausted ({', '.join(sorted(set(quotas)))})"
-    return f"{type(exc).__name__}: {text[:300]}"
-
-
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag")
@@ -215,7 +205,7 @@ def main() -> None:
         try:
             result, cached = run_case(case, args.source, use_cache=not args.no_cache)
         except Exception as exc:  # retries already waited ~1 min, so this is persistent
-            print(f"[{i}/{len(cases)}] {case['id']}: ERROR {_describe_error(exc)}")
+            print(f"[{i}/{len(cases)}] {case['id']}: ERROR {describe_error(exc)}")
             break
         row = score(case, result)
         rows.append(row)
