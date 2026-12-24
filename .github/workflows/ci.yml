@@ -44,6 +44,9 @@ jobs:
   eval-smoke:
     # Eval gate: 3 labelled claims against the real Gemini API, on pushes and on PRs from this
     # repo (a prompt change that breaks them can't merge). Skipped when no key is configured.
+    concurrency:
+      group: gemini-free-tier-quota # jobs calling Gemini run one at a time
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     needs: lint-test
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository

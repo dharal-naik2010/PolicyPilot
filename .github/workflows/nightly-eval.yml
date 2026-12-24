@@ -10,6 +10,9 @@ on:
 
 jobs:
   full-eval:
+    concurrency:
+      group: gemini-free-tier-quota # jobs calling Gemini run one at a time
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

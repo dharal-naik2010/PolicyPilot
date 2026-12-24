@@ -22,9 +22,12 @@ TEMPERATURE = 0.0
 
 @lru_cache(maxsize=1)
 def get_client() -> genai.Client:
-    # Without retry_options google-genai makes a single attempt. With it, the SDK
-    # retries 408/429/5xx with exponential backoff + jitter (1s, 2s, 4s, 8s).
+    # Without retry_options google-genai makes a single attempt. With these, the SDK retries
+    # 408/429/5xx with exponential backoff + jitter: 2s, 4s, 8s, 16s, 32s (~62s total), which
+    # outlasts a free-tier per-minute quota window.
     return genai.Client(
         api_key=os.environ["GEMINI_API_KEY"],
-        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=5)),
+        http_options=types.HttpOptions(
+            retry_options=types.HttpRetryOptions(attempts=6, initial_delay=2, max_delay=60)
+        ),
     )

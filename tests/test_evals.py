@@ -35,3 +35,13 @@ def test_score_checks_decision_citations_and_grounding():
     assert row["correct"] is True
     assert row["citation_recall"] == 1.0
     assert row["grounded"] == 0.5
+
+
+def test_describe_error_names_the_quota():
+    from evals.run import _describe_error
+
+    daily = Exception("429 ... 'quotaId': 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' ...")
+    minute = Exception("429 ... 'quotaId': 'GenerateRequestsPerMinutePerProjectPerModel-FreeTier'")
+    assert _describe_error(daily).startswith("daily quota exhausted")
+    assert _describe_error(minute).startswith("per-minute quota exhausted")
+    assert _describe_error(ValueError("boom")) == "ValueError: boom"

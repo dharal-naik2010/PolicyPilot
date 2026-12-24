@@ -15,6 +15,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -184,6 +185,16 @@ def write_report(
     return path
 
 
+def _describe_error(exc: Exception) -> str:
+    """Short error text that keeps the part that matters: which quota was hit."""
+    text = str(exc)
+    quotas = re.findall(r"'quotaId': '([^']+)'", text)
+    if quotas:
+        kind = "daily" if any("PerDay" in q for q in quotas) else "per-minute"
+        return f"{kind} quota exhausted ({', '.join(sorted(set(quotas)))})"
+    return f"{type(exc).__name__}: {text[:300]}"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag")
@@ -203,8 +214,8 @@ def main() -> None:
     for i, case in enumerate(cases, start=1):
         try:
             result, cached = run_case(case, args.source, use_cache=not args.no_cache)
-        except Exception as exc:  # e.g. daily quota exhausted: record and stop
-            print(f"[{i}/{len(cases)}] {case['id']}: ERROR {type(exc).__name__}: {exc}"[:300])
+        except Exception as exc:  # retries already waited ~1 min, so this is persistent
+            print(f"[{i}/{len(cases)}] {case['id']}: ERROR {_describe_error(exc)}")
             break
         row = score(case, result)
         rows.append(row)
