@@ -9,6 +9,8 @@ RUN uv pip install --system --no-cache -r requirements.txt
 
 COPY policypilot/ policypilot/
 COPY app.py .
+COPY pages/ pages/
+COPY evals/results/ evals/results/
 COPY data/embeddings_cache.json data/README.md data/
 COPY .streamlit/ .streamlit/
 

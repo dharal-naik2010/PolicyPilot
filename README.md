@@ -70,6 +70,18 @@ or the code re-runs only what it affects. CI runs a 3-case smoke eval with a min
 Known limitations (the eval author also tuned the prompt; one run per case; one labelled policy)
 are listed in [HISTORY.md](evals/results/HISTORY.md#limitations-be-honest-about-these).
 
+## LLMOps
+
+Hosted models change underneath you, and prompts are code, so the pipeline treats evals as tests:
+
+| Practice | Where |
+|---|---|
+| **Eval gate on every push and PR**: 3 real claims, must score ≥66% to merge | [`ci.yml`](.github/workflows/ci.yml) → `eval-smoke` |
+| **Nightly drift detection**: all 25 claims re-run against the committed baseline; the job fails (and GitHub emails) if accuracy drops more than 2 cases, and the report lists exactly which cases flipped | [`nightly-eval.yml`](.github/workflows/nightly-eval.yml), `evals/run.py --baseline` |
+| **Continuous delivery**: every merge to `main` publishes a versioned image (`:sha` and `:latest`) to GitHub Container Registry | `ci.yml` → `docker` |
+| **Observability**: per-query tokens, LLM calls, latency, estimated cost and guardrail hits, with a monitoring page in the app | `policypilot/telemetry.py`, `pages/1_📊_Monitoring.py` |
+| **Reproducible evals**: results cached on model + prompt + agent-code hash, so changing any of them re-runs exactly what it affects | `evals/run.py` |
+
 ## Run it
 
 Requires Python 3.12 and a [Gemini API key](https://aistudio.google.com/apikey) (free tier works).
@@ -85,6 +97,7 @@ python -m policypilot.agent "35M, hernia surgery, policy 18 months old"   # CLI 
 
 pytest -q                                  # unit tests (no API key needed)
 python -m evals.run --tag smoke            # 3-case eval; drop --tag for all 25
+python -m evals.run --baseline evals/results/v3-forced-exit.json --max-drop 0.08   # drift check
 python -m evals.injection                  # prompt-injection test
 ```
 
@@ -106,8 +119,10 @@ policypilot/
   guardrails.py    injection detection + output checks
   telemetry.py     per-query tokens / latency / cost log
   prompts/         system prompt, versioned separately from code
-evals/             labelled cases, runner, injection test, results history
+evals/             labelled cases, runner (with drift check), injection test, results history
 app.py             Streamlit UI
+pages/             monitoring dashboard (query telemetry + eval history)
+.github/workflows/ CI (lint, tests, image build + GHCR push, eval gate) and nightly drift eval
 learning/          the first scripts written while learning the Gemini API
 ```
 
