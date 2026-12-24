@@ -17,6 +17,7 @@ class Decision(BaseModel):
     citations: list[Citation]
     justification: str
     missing_info: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)  # set by guardrails, not by the model
 
 
 class Step(BaseModel):
