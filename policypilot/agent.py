@@ -82,11 +82,37 @@ def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STE
     )
     contents: list[types.Content] = [types.Content(role="user", parts=[types.Part(text=query)])]
 
+    # On the last step the model may ONLY call submit_decision, so a search loop can't
+    # burn the whole step budget without producing an answer.
+    final_config = config.model_copy(
+        update={
+            "tool_config": types.ToolConfig(
+                function_calling_config=types.FunctionCallingConfig(
+                    mode="ANY", allowed_function_names=["submit_decision"]
+                )
+            )
+        }
+    )
+
     error = None
-    for _ in range(max_steps):
+    for step_num in range(max_steps):
+        is_last = step_num == max_steps - 1
+        if is_last:
+            steps.append(Step(kind="note", content="Step budget reached: forcing a decision."))
+            contents.append(
+                types.Content(
+                    role="user",
+                    parts=[
+                        types.Part(
+                            text="Step limit reached. Do not search again. Decide now by calling "
+                            "submit_decision, based only on the policy clauses already retrieved."
+                        )
+                    ],
+                )
+            )
         start = time.perf_counter()
         response = get_client().models.generate_content(
-            model=MODEL, contents=contents, config=config
+            model=MODEL, contents=contents, config=final_config if is_last else config
         )
         _add_usage(usage, response, time.perf_counter() - start)
 

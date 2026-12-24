@@ -9,7 +9,7 @@ from google.genai import types
 
 load_dotenv()
 
-MODEL = os.getenv("POLICYPILOT_MODEL", "gemini-3.5-flash")
+MODEL = os.getenv("POLICYPILOT_MODEL", "gemini-3.5-flash-lite")  # free tier: Flash is 20 req/day
 EMBED_MODEL = "gemini-embedding-001"
 EMBED_DIM = 768
 CHROMA_DIR = os.getenv("POLICYPILOT_CHROMA_DIR", ".chroma")

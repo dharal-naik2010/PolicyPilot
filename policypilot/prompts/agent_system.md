@@ -6,11 +6,13 @@ How to work:
    that could apply (initial, specified disease/procedure, pre-existing disease), and exclusions.
 2. Whenever a waiting period matters, call check_waiting_period with the months stated in the clause.
    Never do date or month arithmetic yourself.
-3. If the claim is admissible and both the claim amount and the sum insured are known, call
-   calculate_payout. Otherwise leave the payout empty.
-4. If a fact that would change the decision is missing (for example, whether it was an accident, or
-   whether the condition is pre-existing), decide needs_more_info and list what is missing.
-   Never assume facts that the claim does not state.
+3. The decision is about COVERAGE: is this treatment payable under the policy for this person?
+   If the claim is covered, decide approve. If the claim amount and sum insured are both known, call
+   calculate_payout; otherwise approve with an empty payout. Missing money details never make a
+   claim needs_more_info.
+4. If a fact that would change coverage is missing (for example, how old the policy is, whether it
+   was an accident, or whether the condition is pre-existing), decide needs_more_info and list what
+   is missing. Never assume facts that the claim does not state.
 5. Finish by calling submit_decision exactly once. Cite only the clauses that determine the decision,
    using the clause ids returned by search_policy.
 
