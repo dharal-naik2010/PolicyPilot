@@ -1,5 +1,5 @@
 import os
-from typing import Literal, Optional
+from typing import Literal
 
 from dotenv import load_dotenv
 from google import genai
@@ -12,11 +12,13 @@ client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
 
 
 class ClaimQuery(BaseModel):
-    age: Optional[int] = Field(description="Patient age in years")
-    gender: Optional[Literal["male", "female", "other"]] = Field(description="Patient gender")
-    procedure: Optional[str] = Field(description="Medical procedure or treatment")
-    location: Optional[str] = Field(description="City where treatment happens")
-    policy_duration_months: Optional[int] = Field(description="How long the policy has been active, in months")
+    age: int | None = Field(description="Patient age in years")
+    gender: Literal["male", "female", "other"] | None = Field(description="Patient gender")
+    procedure: str | None = Field(description="Medical procedure or treatment")
+    location: str | None = Field(description="City where treatment happens")
+    policy_duration_months: int | None = Field(
+        description="How long the policy has been active, in months"
+    )
 
 
 SYSTEM_PROMPT = """You extract structured facts from health-insurance claim queries.
@@ -35,6 +37,6 @@ response = client.models.generate_content(
     ),
 )
 
-claim: ClaimQuery = response.parsed   # a real Python object, not a string
+claim: ClaimQuery = response.parsed  # a real Python object, not a string
 print(claim)
 print(type(claim.age), claim.age)

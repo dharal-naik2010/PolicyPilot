@@ -1,0 +1,28 @@
+[project]
+name = "policypilot"
+version = "0.1.0"
+description = "An insurance-claim agent that reads policy PDFs, checks rules with tools and cites the clauses it used."
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "google-genai>=3.12",
+    "python-dotenv>=1.0",
+    "pydantic>=2.0",
+    "pypdf>=5.0",
+    "chromadb>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+"learning/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

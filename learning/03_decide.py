@@ -1,5 +1,5 @@
 import os
-from typing import Literal, Optional
+from typing import Literal
 
 from dotenv import load_dotenv
 from google import genai
@@ -11,7 +11,9 @@ MODEL = "gemini-3.5-flash"
 client = genai.Client(
     api_key=os.environ["GEMINI_API_KEY"],
     http_options=types.HttpOptions(
-        retry_options=types.HttpRetryOptions(attempts=5)  # backoff 1s→2s→4s→8s with jitter; retries 429/5xx only
+        retry_options=types.HttpRetryOptions(
+            attempts=5
+        )  # backoff 1s→2s→4s→8s with jitter; retries 429/5xx only
     ),
 )
 
@@ -26,10 +28,18 @@ Clause O: For policies less than 6 months old, only accidental injuries are cove
 
 
 class Decision(BaseModel):
-    justification: str = Field(description="2-3 sentences linking the claim facts to the clauses, written before deciding")
-    cited_clauses: list[str] = Field(description="Letters of ONLY the clauses that determine the decision. Do not cite clauses that were checked but did not change the outcome.")
-    decision: Literal["approve", "reject", "needs_more_info"] = Field(description="Final claim decision")
-    payout_inr: Optional[int] = Field(description="Maximum payable amount in INR if approved, otherwise null")
+    justification: str = Field(
+        description="2-3 sentences linking the claim facts to the clauses, written before deciding"
+    )
+    cited_clauses: list[str] = Field(
+        description="Letters of ONLY the clauses that determine the decision. Do not cite clauses that were checked but did not change the outcome."
+    )
+    decision: Literal["approve", "reject", "needs_more_info"] = Field(
+        description="Final claim decision"
+    )
+    payout_inr: int | None = Field(
+        description="Maximum payable amount in INR if approved, otherwise null"
+    )
 
 
 SYSTEM_PROMPT = """You are a health-insurance claims adjudicator.

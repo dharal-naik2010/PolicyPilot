@@ -1,0 +1,28 @@
+"""Single place for model names, paths and the Gemini client."""
+
+import os
+from functools import lru_cache
+
+from dotenv import load_dotenv
+from google import genai
+from google.genai import types
+
+load_dotenv()
+
+MODEL = os.getenv("POLICYPILOT_MODEL", "gemini-3.5-flash")
+EMBED_MODEL = "gemini-embedding-001"
+EMBED_DIM = 768
+CHROMA_DIR = os.getenv("POLICYPILOT_CHROMA_DIR", ".chroma")
+COLLECTION = "policies"
+EMBED_CACHE = os.getenv("POLICYPILOT_EMBED_CACHE", ".cache/embeddings.json")
+TEMPERATURE = 0.0
+
+
+@lru_cache(maxsize=1)
+def get_client() -> genai.Client:
+    # Without retry_options google-genai makes a single attempt. With it, the SDK
+    # retries 408/429/5xx with exponential backoff + jitter (1s, 2s, 4s, 8s).
+    return genai.Client(
+        api_key=os.environ["GEMINI_API_KEY"],
+        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=5)),
+    )
