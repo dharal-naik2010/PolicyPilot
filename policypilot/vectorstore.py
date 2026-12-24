@@ -128,3 +128,19 @@ def list_sources(collection: chromadb.Collection | None = None) -> list[str]:
     collection = collection or get_collection()
     metas = collection.get(include=["metadatas"])["metadatas"]
     return sorted({m["source"] for m in metas})
+
+
+def get_clause_text(
+    source: str, clause_id: str, collection: chromadb.Collection | None = None
+) -> str:
+    """Full text of a clause (all its parts, in order), for showing citations."""
+    collection = collection or get_collection()
+    got = collection.get(
+        where={"$and": [{"source": source}, {"clause_id": clause_id}]}, include=["documents"]
+    )
+
+    def part_number(chunk_id: str) -> int:  # "src:6.2.9#10" -> 10, so #10 sorts after #2
+        return int(chunk_id.rsplit("#", 1)[1]) if "#" in chunk_id else 0
+
+    parts = sorted(zip(got["ids"], got["documents"], strict=True), key=lambda p: part_number(p[0]))
+    return "\n\n".join(doc for _, doc in parts)

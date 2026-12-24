@@ -1,0 +1,114 @@
+# 🩺 PolicyPilot
+
+[![CI](https://github.com/dharal-naik2010/PolicyPilot/actions/workflows/ci.yml/badge.svg)](https://github.com/dharal-naik2010/PolicyPilot/actions/workflows/ci.yml)
+
+**An AI agent that decides health-insurance claims from the real policy document and cites the
+exact clauses it relied on.**
+
+Ask *"46M, planned knee replacement, policy is 14 months old. Am I covered?"* PolicyPilot searches
+the insurer's policy wording, finds the 24-month waiting period for joint replacement (clause
+5.1.2, page 30), checks the arithmetic with a tool, and returns **Reject**, citing that clause.
+
+**Eval result: 25/25 hand-labelled claims correct, 100% citation recall, every citation
+grounded in retrieved text.** It went from 84% to 100% over three measured iterations; the
+[eval history](evals/results/HISTORY.md) explains what each failure taught.
+
+<!-- Live demo: add the Streamlit Community Cloud link here after deploying -->
+
+## How it works
+
+```mermaid
+flowchart LR
+    PDF[Policy PDF] --> C[Clause-level chunking<br/>2.1.41, 5.1.2 ...]
+    C --> E[Gemini embeddings<br/>cached + rate-limited]
+    E --> V[(Chroma<br/>vector DB)]
+    Q[Claim in plain English] --> A{ReAct agent<br/>Gemini function calling}
+    A -- search_policy --> V
+    A -- check_waiting_period --> T[Deterministic tools]
+    A -- calculate_payout --> T
+    A -- submit_decision --> G[Guardrails<br/>citation + payout checks]
+    G --> D[Decision + payout +<br/>verified citations]
+```
+
+1. **RAG over clause-level chunks.** The policy is split at its own numbered clauses, so each
+   chunk is one whole clause and its number becomes the citation. Long clauses are split at line
+   breaks (each part keeps its page), running headers and footers are stripped, and PDFs without
+   numbered clauses fall back to page-based chunks.
+2. **A hand-written ReAct loop** over Gemini function calling (no framework). Each step, the model
+   either requests tools or answers. Every step, token and second is logged.
+3. **The LLM reads the rules; code does the arithmetic.** `check_waiting_period` and
+   `calculate_payout` are plain Python, so "14 months < 24 months" is never left to the model.
+4. **A final-answer tool.** The agent must finish by calling `submit_decision`. Its citations are
+   checked against the clauses actually retrieved, so a made-up clause is flagged, never trusted.
+
+## Engineering decisions worth discussing
+
+| Problem | Decision |
+|---|---|
+| Fixed-size chunks cut clauses mid-sentence ("covered … *unless*") | Chunk at the policy's own clause numbers; a regex test suite guards edge cases like `5.1.3. 30-day…` |
+| Free tier: 100 embedded texts/min, each text in a batch counts | Throttle to 90/min and cache vectors by text hash. Re-indexing went from 130s to 1s, and cold starts make zero embedding calls |
+| Agent sometimes looped on searches until it ran out of steps | On the final step, `tool_config` mode `ANY` allows **only** `submit_decision` |
+| Ambiguous prompt: missing bill amounts led to "needs more info" | Spec stated explicitly: the decision is about coverage; amounts only affect the payout (84% → 96%) |
+| Gemini Flash free tier is 20 requests/day; ~80 s per claim | Measured Flash-Lite: same accuracy, ~9 s and ~8k tokens per claim |
+| Prompt injection hidden in a PDF (white text) | Tested an attack. The model resisted, and deterministic guardrails also flag the chunk for human review (0 false positives on 297 real chunks) |
+
+## Evaluation
+
+[`evals/cases.jsonl`](evals/cases.jsonl) holds 25 claims against the Niva Bupa ReAssure 3.0 policy,
+each with an expected decision and the clauses it must cite. They cover specified-disease,
+initial and pre-existing-disease waiting periods, portability credit, accident exemptions,
+exclusions, payouts with co-pay, and claims with missing information.
+
+| Version | Change | Accuracy |
+|---|---|---|
+| v1 | Baseline agent | 21/25 (84%) |
+| v2 | Coverage-vs-payout prompt fix | 24/25 (96%) |
+| v3 | Forced final decision on the last step | **25/25 (100%)** |
+
+Results are cached per case, keyed on model + prompt + agent-code hash, so a change to the prompt
+or the code re-runs only what it affects. CI runs a 3-case smoke eval with a minimum-accuracy gate.
+Known limitations (the eval author also tuned the prompt; one run per case; one labelled policy)
+are listed in [HISTORY.md](evals/results/HISTORY.md#limitations-be-honest-about-these).
+
+## Run it
+
+Requires Python 3.12 and a [Gemini API key](https://aistudio.google.com/apikey) (free tier works).
+
+```bash
+uv venv --python 3.12 && source .venv/bin/activate
+uv pip install -r requirements-dev.txt
+echo "GEMINI_API_KEY=..." > .env           # or edit .env in your editor
+
+python -m policypilot.bootstrap            # downloads and indexes the ReAssure policy
+streamlit run app.py                       # web UI: upload a policy, describe a claim
+python -m policypilot.agent "35M, hernia surgery, policy 18 months old"   # CLI with full trace
+
+pytest -q                                  # unit tests (no API key needed)
+python -m evals.run --tag smoke            # 3-case eval; drop --tag for all 25
+python -m evals.injection                  # prompt-injection test
+```
+
+Docker:
+
+```bash
+docker build -t policypilot .
+docker run -p 8501:8501 -e GEMINI_API_KEY=... policypilot
+```
+
+## Project layout
+
+```
+policypilot/
+  chunking.py      clause-level PDF chunking with page numbers
+  vectorstore.py   Gemini embeddings (cached, throttled) + Chroma search
+  agent.py         hand-written ReAct loop, tool execution, citation verification
+  tools.py         waiting-period and payout calculators
+  guardrails.py    injection detection + output checks
+  telemetry.py     per-query tokens / latency / cost log
+  prompts/         system prompt, versioned separately from code
+evals/             labelled cases, runner, injection test, results history
+app.py             Streamlit UI
+learning/          the first scripts written while learning the Gemini API
+```
+
+Built with Python, Google Gemini (`google-genai`), Chroma, pypdf, Pydantic and Streamlit.

@@ -53,3 +53,16 @@ def calculate_payout(
         "capped_by_sum_insured": after_deductible - copay > float(sum_insured_inr),
         "payable_inr": round(payable),
     }
+
+
+def format_inr(amount: int) -> str:
+    """Indian digit grouping: 288000 -> '₹2,88,000'."""
+    sign, digits = ("-", str(-amount)) if amount < 0 else ("", str(amount))
+    if len(digits) > 3:
+        head, tail = digits[:-3], digits[-3:]
+        groups = []
+        while len(head) > 2:
+            groups.insert(0, head[-2:])
+            head = head[:-2]
+        digits = ",".join([head, *groups, tail]) if head else ",".join([*groups, tail])
+    return f"{sign}₹{digits}"

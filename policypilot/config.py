@@ -15,7 +15,7 @@ EMBED_DIM = 768
 CHROMA_DIR = os.getenv("POLICYPILOT_CHROMA_DIR", ".chroma")
 COLLECTION = "policies"
 DEFAULT_SOURCE = os.getenv("POLICYPILOT_SOURCE", "ReAssure30_Policy_Wordings")
-EMBED_CACHE = os.getenv("POLICYPILOT_EMBED_CACHE", ".cache/embeddings.json")
+EMBED_CACHE = os.getenv("POLICYPILOT_EMBED_CACHE", "data/embeddings_cache.json")
 TEMPERATURE = 0.0
 
 

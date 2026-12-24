@@ -1,0 +1,13 @@
+.env
+.venv/
+.git/
+.chroma*/
+.cache/
+logs/
+evals/cache/
+data/*.pdf
+data/uploads/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+CLAUDE.md

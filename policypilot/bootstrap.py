@@ -1,0 +1,43 @@
+"""Make sure the default policy is downloaded and indexed (used by the app and CI).
+
+On a fresh machine this downloads the official PDF, chunks it, and indexes it. The
+committed embeddings cache (data/embeddings_cache.json) supplies the vectors, so a cold
+start makes no embedding API calls as long as the PDF's text hasn't changed.
+
+    python -m policypilot.bootstrap
+"""
+
+import urllib.request
+from pathlib import Path
+
+from policypilot.config import DEFAULT_SOURCE
+from policypilot.vectorstore import index_pdf, list_sources
+
+DATA_DIR = Path("data")
+KNOWN_POLICIES = {
+    "ReAssure30_Policy_Wordings": "https://transactions.nivabupa.com/pages/doc/policy_wording/ReAssure30_Policy_Wordings.pdf",
+}
+
+
+def ensure_policy(source: str = DEFAULT_SOURCE) -> Path:
+    path = DATA_DIR / f"{source}.pdf"
+    if not path.exists():
+        DATA_DIR.mkdir(exist_ok=True)
+        request = urllib.request.Request(
+            KNOWN_POLICIES[source], headers={"User-Agent": "Mozilla/5.0 PolicyPilot"}
+        )
+        with urllib.request.urlopen(request, timeout=60) as response:
+            path.write_bytes(response.read())
+    return path
+
+
+def ensure_index(source: str = DEFAULT_SOURCE) -> bool:
+    """Index the policy if it isn't in the vector DB yet. Returns True if it indexed now."""
+    if source in list_sources():
+        return False
+    index_pdf(ensure_policy(source))
+    return True
+
+
+if __name__ == "__main__":
+    print("indexed now" if ensure_index() else "already indexed", "->", list_sources())

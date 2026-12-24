@@ -91,3 +91,12 @@ def test_telemetry_logs_one_jsonl_record(tmp_path, monkeypatch):
     record = telemetry.log_result(result)
     assert record["est_cost_usd"] == 0.30  # 1M * 0.10 + 0.5M * 0.40
     assert json.loads((tmp_path / "q.jsonl").read_text())["llm_calls"] == 3
+
+
+def test_format_inr_uses_indian_grouping():
+    from policypilot.tools import format_inr
+
+    assert format_inr(288000) == "₹2,88,000"
+    assert format_inr(10000000) == "₹1,00,00,000"
+    assert format_inr(999) == "₹999"
+    assert format_inr(60000) == "₹60,000"

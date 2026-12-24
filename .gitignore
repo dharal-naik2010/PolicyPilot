@@ -11,3 +11,4 @@ data/*.pdf
 evals/cache/
 .chroma-injection/
 logs/
+data/uploads/

@@ -9,10 +9,11 @@ dependencies = [
     "pydantic>=2.0",
     "pypdf>=5.0",
     "chromadb>=1.0",
+    "streamlit>=1.40",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+dev = ["pytest>=8.0", "ruff>=0.6", "reportlab>=4.0"]
 
 [tool.ruff]
 line-length = 100
