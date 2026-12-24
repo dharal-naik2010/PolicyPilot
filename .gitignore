@@ -8,3 +8,4 @@ data/*.pdf
 .ruff_cache/
 .cache/
 .DS_Store
+evals/cache/

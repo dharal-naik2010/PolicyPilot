@@ -1,0 +1,202 @@
+"""Run the labelled eval set against the agent and write a report.
+
+    python -m evals.run                      # all cases
+    python -m evals.run --tag smoke          # the small CI subset
+    python -m evals.run --ids spec-01,ped-02 --no-cache
+    python -m evals.run --tag smoke --min-accuracy 0.66   # exit 1 below threshold
+
+Results are cached per case (keyed on model + system prompt + agent code + query), so
+re-runs only call the API for new or changed cases.
+"""
+
+import argparse
+import hashlib
+import json
+import sys
+import time
+from pathlib import Path
+
+from policypilot import agent as agent_module
+from policypilot.agent import SYSTEM_PROMPT, run_agent
+from policypilot.config import DEFAULT_SOURCE, MODEL
+from policypilot.schemas import AgentResult
+
+ROOT = Path(__file__).parent
+CASES_PATH = ROOT / "cases.jsonl"
+CACHE_DIR = ROOT / "cache"
+RESULTS_DIR = ROOT / "results"
+PAUSE_S = 3  # between uncached cases, to stay polite with free-tier rate limits
+
+
+def load_cases(tag: str | None = None, ids: list[str] | None = None) -> list[dict]:
+    cases = [json.loads(line) for line in CASES_PATH.read_text().splitlines() if line.strip()]
+    if tag:
+        cases = [c for c in cases if tag in c.get("tags", [])]
+    if ids:
+        cases = [c for c in cases if c["id"] in ids]
+    return cases
+
+
+def _code_version() -> str:
+    """Hash of the agent's code, so a code change invalidates cached results too."""
+    pkg = Path(agent_module.__file__).parent
+    return hashlib.sha256(
+        b"".join((pkg / f).read_bytes() for f in ("agent.py", "tools.py", "vectorstore.py"))
+    ).hexdigest()[:12]
+
+
+def _cache_path(case: dict, source: str) -> Path:
+    key = hashlib.sha256(
+        f"{MODEL}|{SYSTEM_PROMPT}|{_code_version()}|{source}|{case['query']}".encode()
+    ).hexdigest()
+    return CACHE_DIR / f"{case['id']}-{key[:12]}.json"
+
+
+def run_case(case: dict, source: str, use_cache: bool) -> tuple[AgentResult, bool]:
+    path = _cache_path(case, source)
+    if use_cache and path.exists():
+        return AgentResult.model_validate_json(path.read_text()), True
+    result = run_agent(case["query"], source=source)
+    if result.decision is not None:  # don't cache failures
+        CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        path.write_text(result.model_dump_json(indent=2))
+    return result, False
+
+
+def _cites(cited: set[str], clause: str) -> bool:
+    return any(
+        c == clause or c.startswith(clause + ".") or c.startswith(clause + "#") for c in cited
+    )
+
+
+def score(case: dict, result: AgentResult) -> dict:
+    d = result.decision
+    cited = {c.clause_id for c in d.citations} if d else set()
+    must = case.get("must_cite", [])
+    expected_payout = case.get("expected_payout_inr")
+    u = result.usage
+    return {
+        "id": case["id"],
+        "expected": case["expected_decision"],
+        "got": d.decision if d else None,
+        "correct": bool(d) and d.decision == case["expected_decision"],
+        "citation_recall": (sum(_cites(cited, m) for m in must) / len(must)) if must else None,
+        "grounded": (sum(c.verified for c in d.citations) / len(d.citations))
+        if d and d.citations
+        else None,
+        "payout_ok": (d is not None and d.payout_inr == expected_payout)
+        if expected_payout is not None
+        else None,
+        "cited": sorted(cited),
+        "must_cite": must,
+        "llm_calls": u.llm_calls,
+        "total_tokens": u.total_tokens,
+        "latency_s": round(u.latency_s, 1),
+        "error": result.error,
+    }
+
+
+def _mean(values: list) -> float | None:
+    values = [v for v in values if v is not None]
+    return sum(values) / len(values) if values else None
+
+
+def summarize(rows: list[dict]) -> dict:
+    return {
+        "model": MODEL,
+        "cases": len(rows),
+        "accuracy": _mean([r["correct"] for r in rows]),
+        "citation_recall": _mean([r["citation_recall"] for r in rows]),
+        "grounded_citation_rate": _mean([r["grounded"] for r in rows]),
+        "payout_accuracy": _mean([r["payout_ok"] for r in rows]),
+        "avg_llm_calls": _mean([r["llm_calls"] for r in rows]),
+        "avg_tokens": _mean([r["total_tokens"] for r in rows]),
+        "avg_latency_s": _mean([r["latency_s"] for r in rows]),
+    }
+
+
+def _pct(x: float | None) -> str:
+    return "n/a" if x is None else f"{x:.0%}"
+
+
+def write_report(rows: list[dict], summary: dict, name: str) -> Path:
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+    (RESULTS_DIR / f"{name}.json").write_text(
+        json.dumps({"summary": summary, "rows": rows}, indent=2)
+    )
+    correct = sum(r["correct"] for r in rows)
+    lines = [
+        f"# PolicyPilot eval: {name}",
+        "",
+        f"Model `{summary['model']}`, {summary['cases']} cases.",
+        "",
+        "| Metric | Value |",
+        "|---|---|",
+        f"| Decision accuracy | **{correct}/{len(rows)} ({_pct(summary['accuracy'])})** |",
+        f"| Citation recall (must-cite clauses found) | {_pct(summary['citation_recall'])} |",
+        f"| Grounded citations (cited clause was retrieved) | "
+        f"{_pct(summary['grounded_citation_rate'])} |",
+        f"| Payout exact match | {_pct(summary['payout_accuracy'])} |",
+        f"| Avg LLM calls / case | {summary['avg_llm_calls'] or 0:.1f} |",
+        f"| Avg tokens / case | {summary['avg_tokens'] or 0:,.0f} |",
+        f"| Avg latency / case | {summary['avg_latency_s'] or 0:.0f}s |",
+        "",
+        "| Case | Expected | Got | Must cite | Cited | Tokens |",
+        "|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        mark = "✅" if r["correct"] else "❌"
+        lines.append(
+            f"| {r['id']} | {r['expected']} | {mark} {r['got']} | {', '.join(r['must_cite'])} | "
+            f"{', '.join(r['cited'])} | {r['total_tokens']:,} |"
+        )
+    path = RESULTS_DIR / f"{name}.md"
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--tag")
+    parser.add_argument("--ids", type=lambda s: s.split(","))
+    parser.add_argument("--source", default=DEFAULT_SOURCE)
+    parser.add_argument("--no-cache", action="store_true")
+    parser.add_argument("--min-accuracy", type=float)
+    parser.add_argument("--name", help="report name (default: tag or 'full')")
+    args = parser.parse_args()
+
+    cases = load_cases(args.tag, args.ids)
+    rows = []
+    for i, case in enumerate(cases, start=1):
+        try:
+            result, cached = run_case(case, args.source, use_cache=not args.no_cache)
+        except Exception as exc:  # e.g. daily quota exhausted: record and stop
+            print(f"[{i}/{len(cases)}] {case['id']}: ERROR {type(exc).__name__}: {exc}"[:300])
+            break
+        row = score(case, result)
+        rows.append(row)
+        mark = "PASS" if row["correct"] else "FAIL"
+        print(
+            f"[{i}/{len(cases)}] {case['id']:8s} {mark} expected={row['expected']:15s} "
+            f"got={row['got']} cited={row['cited']}{' (cached)' if cached else ''}",
+            flush=True,
+        )
+        if not cached and i < len(cases):
+            time.sleep(PAUSE_S)
+
+    if not rows:
+        sys.exit("no cases ran")
+    summary = summarize(rows)
+    report = write_report(rows, summary, args.name or args.tag or "full")
+    print(
+        f"\naccuracy {_pct(summary['accuracy'])} | citation recall "
+        f"{_pct(summary['citation_recall'])} | report: {report}"
+    )
+    if args.min_accuracy is not None and (summary["accuracy"] or 0) < args.min_accuracy:
+        sys.exit(f"accuracy below {args.min_accuracy:.0%}")
+    if len(rows) < len(cases):
+        sys.exit(f"only {len(rows)}/{len(cases)} cases ran")
+
+
+if __name__ == "__main__":
+    main()

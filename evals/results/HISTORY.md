@@ -1,0 +1,43 @@
+# Eval history
+
+25 hand-labelled claims against the Niva Bupa ReAssure 3.0 policy wording
+([cases](../cases.jsonl)). Each case has an expected decision and the clauses that must be cited.
+Model: `gemini-3.5-flash-lite`, temperature 0.
+
+| Version | Change | Accuracy | Citation recall | Grounded citations | Avg calls | Avg tokens | Avg latency |
+|---|---|---|---|---|---|---|---|
+| [v1](v1-baseline.md) | Baseline ReAct agent | 21/25 (84%) | 100% | 100% | 3.3 | 7,647 | 8s |
+| [v2](v2-coverage-prompt.md) | Prompt: the decision is about coverage; missing amounts only leave the payout empty | 24/25 (96%) | 96% | 100% | 3.3 | 8,565 | 9s |
+| [v3](v3-forced-exit.md) | Forced final decision on the last step (`tool_config` mode ANY → `submit_decision`) | **25/25 (100%)** | 100% | 100% | 2.9 | 8,180 | 9s |
+
+## What each failure taught
+
+**v1 → v2.** All 4 failures were `needs_more_info` where `approve` was expected (init-02, init-03,
+ped-03, excl-08). The coverage reasoning was right every time (portability credit applied,
+accident exemption found). The agent withheld approval only because no bill amount was given. The
+prompt mixed "the payout needs amounts" with "missing facts lead to needs_more_info". The fix
+was to state the spec: the decision is about coverage.
+
+**v2 → v3.** excl-04 returned no decision: the agent searched for "maternity" 8 times in a row and
+ran out of steps. A rerun of the same case passed, so this was non-deterministic looping, not a
+knowledge gap. The fix is structural rather than a prompt tweak: on the final step only
+`submit_decision` may be called, together with a message telling the model to decide from the
+clauses it already retrieved. (Without that message, a forced 2-step run wrongly approved
+childbirth.)
+
+## Comparison: Flash vs Flash-Lite
+
+Before the quota switch, `gemini-3.5-flash` handled single claims correctly too, but used 4–7
+calls, 12k–28k prompt tokens and 72–96 s per claim. Flash-Lite used about 3 calls, about 8k tokens
+and about 9 s. The free tier allows only 20 Flash requests a day, which can't support evals or a
+demo, so Flash-Lite is the default.
+
+## Limitations (be honest about these)
+
+- The same person wrote the cases and tuned the prompt, so there's a risk of overfitting. A held-out
+  set written separately would be a stronger test.
+- Each case ran once. The v2 → v3 loop shows the agent is non-deterministic even at temperature 0;
+  repeated runs per case would measure consistency.
+- One policy document. The page-chunked Star Health policy has no labelled cases yet.
+- "Citation recall" checks the must-cite clauses only. Extra citations (for example definitions
+  like 2.1.36 Portability) aren't penalised.
