@@ -65,7 +65,8 @@ def load_eval_history() -> pd.DataFrame:
 st.title("📊 Monitoring")
 st.caption(
     "LLMOps view: what each query cost and how the agent's measured accuracy changed. "
-    "Live data comes from this server's query log (it resets when the app restarts)."
+    "Live data comes from this server's query log (it resets when the app restarts). "
+    "Claim texts are never shown here, and uploaded policies appear only as 'private upload'."
 )
 
 # ---------------- Live queries ----------------
@@ -119,7 +120,6 @@ else:
                     "total_tokens",
                     "latency_s",
                     "est_cost_usd",
-                    "query",
                 ]
             ],
             hide_index=True,

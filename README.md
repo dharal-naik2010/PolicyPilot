@@ -50,6 +50,7 @@ flowchart LR
 | Agent sometimes looped on searches until it ran out of steps | On the final step, `tool_config` mode `ANY` allows **only** `submit_decision` |
 | Ambiguous prompt: missing bill amounts led to "needs more info" | Spec stated explicitly: the decision is about coverage; amounts only affect the payout (84% → 96%) |
 | Gemini Flash free tier is 20 requests/day; ~80 s per claim | Measured Flash-Lite: same accuracy, ~9 s and ~8k tokens per claim |
+| Uploaded policies are personal, but the demo has no login | Session-private uploads: each upload is owned by a random browser-session id, indexed under an unguessable name, listed only for that session, access-checked before every query, kept out of the committed cache and logs, and deleted after 2 hours. Pre-loaded insurer policies stay public. (Production answer: OIDC login + per-user namespaces in a hosted vector DB.) |
 | Prompt injection hidden in a PDF (white text) | Tested an attack. The model resisted, and deterministic guardrails also flag the chunk for human review (0 false positives on 297 real chunks) |
 
 ## Evaluation

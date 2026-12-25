@@ -1,6 +1,7 @@
 """Assess-a-claim page: pick or upload a policy PDF, describe a claim, get a cited decision."""
 
-from pathlib import Path
+import tempfile
+import uuid
 
 import streamlit as st
 from google.genai import errors
@@ -11,9 +12,17 @@ from policypilot.config import DEFAULT_SOURCE, MODEL
 from policypilot.quota import quota_kind
 from policypilot.telemetry import log_result
 from policypilot.tools import format_inr
-from policypilot.vectorstore import get_clause_text, index_pdf, list_sources
+from policypilot.vectorstore import (
+    PRIVATE_TTL_S,
+    can_access,
+    get_clause_text,
+    index_private_upload,
+    is_private,
+    list_sources,
+    purge_expired_uploads,
+    source_label,
+)
 
-UPLOAD_DIR = Path("data/uploads")
 EXAMPLES = {
     "Knee replacement, 14-month policy": "46M, planned knee replacement for osteoarthritis (not an "
     "accident) in Pune. Policy is 14 months old, no earlier insurance. Not pre-existing.",
@@ -40,26 +49,50 @@ def bootstrap() -> None:
 
 bootstrap()
 
+# Each browser session gets a random id; uploads are owned by it and visible only to it.
+if "session_id" not in st.session_state:
+    st.session_state.session_id = uuid.uuid4().hex
+    st.session_state.indexed_uploads = {}  # Streamlit file_id -> private source name
+SESSION = st.session_state.session_id
+purge_expired_uploads()
+
+
+def policy_label(src: str) -> str:
+    return f"{source_label(src)} (your upload, private)" if is_private(src) else source_label(src)
+
+
 # ---------------- Sidebar: choose the policy ----------------
 with st.sidebar:
     st.header("Policy")
-    uploaded = st.file_uploader("Upload a health-insurance policy PDF", type="pdf")
-    if uploaded is not None and st.button("Index this PDF"):
-        UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-        path = UPLOAD_DIR / Path(uploaded.name).name
-        path.write_bytes(uploaded.getvalue())
-        with st.spinner("Chunking and embedding (free tier: ~90 chunks per minute)..."):
+    uploaded = st.file_uploader(
+        "Upload your own policy PDF",
+        type="pdf",
+        help=f"Private to this browser tab and deleted after {PRIVATE_TTL_S // 3600} hours.",
+    )
+    st.caption(
+        "Uploads are private to this tab and deleted after 2 hours. Their text is sent to "
+        "Google Gemini for processing, so avoid documents with personal details."
+    )
+    if uploaded is not None and uploaded.file_id not in st.session_state.indexed_uploads:
+        with st.spinner("Reading your policy (free tier: ~90 clauses per minute)..."):
             try:
-                n = index_pdf(path)
-                st.success(f"Indexed {n} chunks from {path.name}")
+                # The PDF is never stored: a temp file exists only while it's indexed.
+                with tempfile.NamedTemporaryFile(suffix=".pdf") as tmp:
+                    tmp.write(uploaded.getvalue())
+                    tmp.flush()
+                    private_source = index_private_upload(tmp.name, uploaded.name, owner=SESSION)
+                st.session_state.indexed_uploads[uploaded.file_id] = private_source
+                st.session_state.selected_source = private_source
             except Exception as exc:
-                st.error(f"Indexing failed: {exc}")
+                st.error(f"Could not read this PDF: {exc}")
 
-    sources = list_sources()
+    sources = list_sources(SESSION)  # public policies + this session's uploads only
+    preferred = st.session_state.get("selected_source", DEFAULT_SOURCE)
     source = st.selectbox(
         "Policy to assess against",
         sources,
-        index=sources.index(DEFAULT_SOURCE) if DEFAULT_SOURCE in sources else 0,
+        index=sources.index(preferred) if preferred in sources else 0,
+        format_func=policy_label,
     )
     st.caption(f"Model: `{MODEL}` · temperature 0")
     st.caption(
@@ -83,6 +116,9 @@ claim = st.text_area(
 )
 
 if st.button("Assess claim", type="primary", disabled=not claim.strip()):
+    if not can_access(source, SESSION):  # defence in depth: never search another session's doc
+        st.error("That policy is not available in this session. Please upload it again.")
+        st.stop()
     with st.spinner("The agent is reading the policy..."):
         try:
             result = run_agent(claim.strip(), source=source)

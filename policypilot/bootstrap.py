@@ -32,8 +32,12 @@ def ensure_policy(source: str = DEFAULT_SOURCE) -> Path:
 
 
 def ensure_index(source: str = DEFAULT_SOURCE) -> bool:
-    """Index the policy if it isn't in the vector DB yet. Returns True if it indexed now."""
-    if source in list_sources():
+    """Index the policy as a public source if it isn't there yet. True if it indexed now.
+
+    Also re-indexes copies made before chunks carried an `owner` (they're invisible to the
+    public listing); vectors come from the cache, so that costs no API calls.
+    """
+    if source in list_sources():  # public sources only
         return False
     index_pdf(ensure_policy(source))
     return True

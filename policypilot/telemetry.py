@@ -11,6 +11,7 @@ from pathlib import Path
 
 from policypilot.config import MODEL
 from policypilot.schemas import AgentResult
+from policypilot.vectorstore import is_private
 
 LOG_PATH = Path(os.getenv("POLICYPILOT_LOG", "logs/queries.jsonl"))
 PRICE_INPUT_PER_M = float(os.getenv("POLICYPILOT_PRICE_INPUT_PER_M", "0"))
@@ -30,7 +31,8 @@ def log_result(result: AgentResult) -> dict:
     record = {
         "ts": datetime.now(UTC).isoformat(timespec="seconds"),
         "model": MODEL,
-        "source": result.source,
+        # A private upload's name can itself be personal, so it is never logged.
+        "source": "private upload" if is_private(result.source) else result.source,
         "query": result.query,
         "decision": result.decision.decision if result.decision else None,
         "payout_inr": result.decision.payout_inr if result.decision else None,
