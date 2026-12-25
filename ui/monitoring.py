@@ -62,7 +62,7 @@ def load_eval_history() -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-st.title("📊 Monitoring")
+st.title("Monitoring")
 st.caption(
     "LLMOps view: what each query cost and how the agent's measured accuracy changed. "
     "Live data comes from this server's query log (it resets when the app restarts). "
@@ -75,19 +75,23 @@ df = load_queries()
 if df.empty:
     st.info("No queries logged yet. Assess a claim on the main page and come back.")
 else:
-    cols = st.columns(5)
+    cols = st.columns(3)
     cols[0].metric("Queries", len(df))
     cols[1].metric("Avg latency", f"{df['latency_s'].mean():.1f}s")
     cols[2].metric("Avg tokens / query", f"{df['total_tokens'].mean():,.0f}")
-    cols[3].metric("Est. total cost", f"${df['est_cost_usd'].sum():.4f}")
-    cols[4].metric("Guardrail warnings", f"{df['has_warning'].mean():.0%}")
+    cols = st.columns(3)
+    cols[0].metric("Est. total cost", f"${df['est_cost_usd'].sum():.4f}")
+    cols[1].metric("Guardrail warnings", f"{df['has_warning'].mean():.0%}")
 
     mix = df["decision"].fillna("no decision").value_counts()
-    cols = st.columns(4)
-    for col, label in zip(
-        cols, ["approve", "reject", "needs_more_info", "no decision"], strict=True
-    ):
-        col.metric(f"Decision: {label}", int(mix.get(label, 0)))
+    labels = {
+        "approve": "Approved",
+        "reject": "Rejected",
+        "needs_more_info": "Needs info",
+        "no decision": "No decision",
+    }
+    for col, (key, label) in zip(st.columns(4), labels.items(), strict=True):
+        col.metric(label, int(mix.get(key, 0)))
 
     tooltip = [
         alt.Tooltip("query_no:Q", title="Query #"),

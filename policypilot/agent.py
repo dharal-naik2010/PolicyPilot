@@ -10,6 +10,7 @@ submit_decision, whose citations we verify against the clauses it actually retri
 import json
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 from google.genai import types
@@ -27,9 +28,21 @@ TOOL_RESULT_PREVIEW = 400
 SYSTEM_PROMPT = (Path(__file__).parent / "prompts" / "agent_system.md").read_text()
 
 
-def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STEPS) -> AgentResult:
+def run_agent(
+    query: str,
+    source: str = DEFAULT_SOURCE,
+    max_steps: int = MAX_STEPS,
+    on_step: Callable[[Step], None] | None = None,
+) -> AgentResult:
+    """Run the ReAct loop. on_step, if given, is called with each step as it happens."""
     retrieved: dict[str, int] = {}  # clause_id -> page, for citation verification
     steps: list[Step] = []
+
+    def record(step: Step) -> None:
+        steps.append(step)
+        if on_step:
+            on_step(step)
+
     usage = Usage()
     submitted: dict = {}
     suspicious: set[str] = set()  # retrieved clauses containing instruction-like text
@@ -109,7 +122,7 @@ def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STE
     for step_num in range(max_steps):
         is_last = step_num == max_steps - 1
         if is_last:
-            steps.append(Step(kind="note", content="Step budget reached: forcing a decision."))
+            record(Step(kind="note", content="Step budget reached: forcing a decision."))
             contents.append(
                 types.Content(
                     role="user",
@@ -135,11 +148,11 @@ def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STE
 
         for part in content.parts:
             if part.thought and part.text:
-                steps.append(Step(kind="thought", content=part.text.strip()))
+                record(Step(kind="thought", content=part.text.strip()))
 
         calls = response.function_calls or []
         if not calls:
-            steps.append(Step(kind="note", content=(response.text or "").strip()))
+            record(Step(kind="note", content=(response.text or "").strip()))
             contents.append(
                 types.Content(
                     role="user",
@@ -151,7 +164,7 @@ def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STE
         result_parts = []
         for call in calls:
             args = dict(call.args or {})
-            steps.append(Step(kind="tool_call", name=call.name, content=json.dumps(args)))
+            record(Step(kind="tool_call", name=call.name, content=json.dumps(args)))
             try:
                 result = tools[call.name](**args)
             except Exception as exc:  # report tool errors back to the model
@@ -159,9 +172,7 @@ def run_agent(query: str, source: str = DEFAULT_SOURCE, max_steps: int = MAX_STE
             if call.name == "calculate_payout" and "payable_inr" in result:
                 computed_payouts.append(result["payable_inr"])
             preview = json.dumps(result, ensure_ascii=False)
-            steps.append(
-                Step(kind="tool_result", name=call.name, content=preview[:TOOL_RESULT_PREVIEW])
-            )
+            record(Step(kind="tool_result", name=call.name, content=preview[:TOOL_RESULT_PREVIEW]))
             result_parts.append(
                 types.Part.from_function_response(name=call.name, response={"result": result})
             )

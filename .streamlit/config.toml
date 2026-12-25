@@ -1,5 +1,21 @@
 [theme]
-primaryColor = "#257de0"
+base = "light"
+primaryColor = "#1d5fc4"            # calm insurance blue (buttons, focus); white text passes 4.5:1
+backgroundColor = "#f6f8fb"         # soft blue-grey page
+secondaryBackgroundColor = "#eaf0f8"
+textColor = "#13233a"               # navy ink
+linkColor = "#1d5fc4"
+borderColor = "#d9e2ee"
+showWidgetBorder = true
+baseRadius = "0.6rem"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+chartCategoricalColors = ["#257de0"]
+
+[client]
+toolbarMode = "minimal"             # no developer menu
+showSidebarNavigation = false
+showErrorDetails = "none"           # never show stack traces to visitors
 
 [server]
 maxUploadSize = 20

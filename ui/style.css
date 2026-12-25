@@ -1,0 +1,74 @@
+/* PolicyPilot: calm, card-free look on top of the Streamlit theme. */
+
+/* Hide Streamlit chrome but keep the top navigation (stTopNav lives inside stToolbar):
+   toolbar action icons (share, star, GitHub, edit), main menu, deploy button, footer. */
+[data-testid="stToolbarActions"], [data-testid="stMainMenu"], [data-testid="stAppDeployButton"],
+[data-testid="stDecoration"], [data-testid="stStatusWidget"], #MainMenu, footer {
+  display: none !important; }
+header[data-testid="stHeader"] { background: #f6f8fb; border-bottom: 1px solid #e3e9f2; }
+[data-testid="stTopNav"] a, [data-testid="stTopNav"] span { font-weight: 500; }
+
+/* Inputs: white fields on the soft page background */
+[data-testid="stTextArea"] textarea { background: #fff; }
+
+.block-container { padding-top: 4.5rem; padding-bottom: 4rem; max-width: 780px; }
+
+/* Hero */
+.pp-eyebrow { color: #1d5fc4; font-weight: 600; font-size: .8rem; letter-spacing: .08em;
+  text-transform: uppercase; margin-bottom: .25rem; }
+.pp-title { font-size: 2.4rem; font-weight: 700; color: #0f2a4a; line-height: 1.15; margin: 0; }
+.pp-sub { color: #4a5b70; font-size: 1.05rem; margin: .5rem 0 1.4rem; line-height: 1.55; }
+
+/* Policy chip */
+.pp-chip { display: inline-flex; align-items: center; gap: .5rem; background: #fff;
+  border: 1px solid #d9e2ee; border-radius: 999px; padding: .35rem .85rem; font-size: .88rem;
+  color: #13233a; }
+.pp-chip b { font-weight: 600; }
+.pp-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #1d5fc4; }
+.pp-private { color: #4a5b70; font-size: .78rem; }
+
+/* Result card */
+.pp-card { background: #fff; border: 1px solid #d9e2ee; border-left: 5px solid var(--accent);
+  border-radius: .8rem; padding: 1.4rem 1.5rem 1.2rem; margin: 1.2rem 0 .6rem;
+  box-shadow: 0 1px 2px rgba(15, 42, 74, .04); }
+.pp-card.approve { --accent: #157f3b; } .pp-card.reject { --accent: #b42318; }
+.pp-card.needs_more_info { --accent: #b54708; }
+.pp-verdict { display: inline-flex; align-items: center; gap: .45rem; font-weight: 700;
+  font-size: 1.05rem; color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, #fff);
+  border-radius: 999px; padding: .3rem .8rem; }
+.pp-payout-label { color: #4a5b70; font-size: .8rem; margin-top: 1rem; text-transform: uppercase;
+  letter-spacing: .06em; }
+.pp-payout { font-size: 2rem; font-weight: 700; color: #0f2a4a; line-height: 1.2; }
+.pp-why { color: #13233a; line-height: 1.6; margin: 1rem 0 .4rem; }
+.pp-h { font-size: .8rem; font-weight: 600; color: #4a5b70; text-transform: uppercase;
+  letter-spacing: .06em; margin: 1.2rem 0 .4rem; }
+.pp-missing li { margin: .15rem 0; }
+
+/* Citations and trace: quiet disclosures instead of boxes */
+.pp-card details, .pp-trace details { border-top: 1px solid #edf1f7; padding: .55rem 0; }
+.pp-card summary, .pp-trace summary { cursor: pointer; color: #1d5fc4; font-weight: 500;
+  list-style: none; }
+.pp-card summary::-webkit-details-marker, .pp-trace summary::-webkit-details-marker { display: none; }
+.pp-card summary::before, .pp-trace summary::before { content: "▸ "; color: #8a9bb0; }
+.pp-card details[open] summary::before, .pp-trace details[open] summary::before { content: "▾ "; }
+.pp-clause { white-space: pre-wrap; font-size: .86rem; color: #2b3b50; background: #f6f8fb;
+  border-radius: .5rem; padding: .8rem 1rem; margin: .5rem 0 .2rem; max-height: 320px;
+  overflow: auto; }
+.pp-unverified { color: #b54708; font-size: .8rem; margin-left: .4rem; }
+
+.pp-warn { background: #fff8eb; border: 1px solid #f5d9a8; color: #7a4a06; border-radius: .6rem;
+  padding: .7rem .9rem; margin: .6rem 0; font-size: .92rem; }
+.pp-meta { color: #6b7c92; font-size: .82rem; margin: .4rem 0 0; }
+
+.pp-trace { margin-top: .6rem; }
+.pp-step { font-size: .85rem; padding: .3rem 0; color: #2b3b50; border-bottom: 1px dashed #edf1f7; }
+.pp-step code { font-size: .8rem; }
+
+/* How-it-works page */
+.pp-flow { display: grid; gap: .7rem; margin: 1rem 0 1.4rem; }
+.pp-flow-step { background: #fff; border: 1px solid #d9e2ee; border-radius: .8rem; padding: .9rem 1.1rem; }
+.pp-flow-step b { color: #0f2a4a; }
+.pp-flow-step span:not(.pp-num) { display: block; color: #4a5b70; font-size: .92rem; margin-top: .2rem; }
+.pp-flow-step .pp-num { display: inline-flex; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #1d5fc4;
+  color: #fff; font-size: .8rem; font-weight: 600; align-items: center; justify-content: center;
+  margin-right: .5rem; }
