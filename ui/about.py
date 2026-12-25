@@ -13,10 +13,14 @@ st.markdown(
 )
 
 cols = st.columns(3)
-cols[0].metric("Labelled claims correct", "25 / 25")
+cols[0].metric("Labelled claims correct", "32 / 33")
 cols[1].metric("Citation recall", "100%")
 cols[2].metric("Avg time per claim", "~9 s")
-st.caption("Measured on 25 hand-labelled claims; it went from 84% to 100% over three iterations.")
+st.caption(
+    "Measured on 33 hand-labelled claims across two insurers' policies (25 Niva Bupa, 8 Star "
+    "Health). Accuracy went from 84% to 100% over three iterations; the latest run missed one "
+    "borderline case that flips between runs."
+)
 
 STEPS = [
     (
@@ -57,7 +61,7 @@ st.markdown(
 
 st.subheader("Built and measured like a product")
 st.markdown(
-    "- **Evals in CI:** every change runs real claims; a nightly job re-runs all 25 to catch "
+    "- **Evals in CI:** every change runs real claims; a nightly job re-runs all 33 to catch "
     "model drift.\n"
     "- **Privacy:** uploaded policies are private to your browser tab and deleted after 2 hours.\n"
     "- **Observability:** tokens, latency and cost are logged for every query (see Monitoring).\n"

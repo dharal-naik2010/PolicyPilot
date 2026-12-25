@@ -45,3 +45,15 @@ def test_describe_error_names_the_quota():
     assert _describe_error(daily).startswith("daily quota exhausted")
     assert _describe_error(minute).startswith("per-minute quota exhausted")
     assert _describe_error(ValueError("boom")) == "ValueError: boom"
+
+
+def test_star_cases_name_a_known_public_policy():
+    from pathlib import Path
+
+    from evals.run import load_cases
+    from policypilot.bootstrap import KNOWN_POLICIES
+
+    cases = load_cases(path=Path("evals/cases_star.jsonl"))
+    assert len(cases) == 8
+    assert {c["source"] for c in cases} <= set(KNOWN_POLICIES)
+    assert len({c["id"] for c in cases}) == len(cases)

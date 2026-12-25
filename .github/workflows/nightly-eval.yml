@@ -28,14 +28,19 @@ jobs:
       - name: Install
         if: steps.key.outputs.present == 'true'
         run: pip install uv && uv pip install --system -r requirements.txt
-      - name: Download and index the policy
+      - name: Download and index the policies
         if: steps.key.outputs.present == 'true'
         run: python -m policypilot.bootstrap
       - name: Full eval vs baseline (fail if accuracy drops more than 2 cases)
         if: steps.key.outputs.present == 'true'
         run: >
           python -m evals.run --no-cache --name nightly
-          --baseline evals/results/v3-forced-exit.json --max-drop 0.08
+          --baseline evals/results/v4-copay-search.json --max-drop 0.08
+      - name: Star Health eval vs baseline (fail if more than 1 case flips)
+        if: steps.key.outputs.present == 'true'
+        run: >
+          python -m evals.run --no-cache --name nightly-star --cases evals/cases_star.jsonl
+          --baseline evals/results/star-v2.json --max-drop 0.13
       - name: Upload eval report
         if: always() && steps.key.outputs.present == 'true'
         uses: actions/upload-artifact@v4

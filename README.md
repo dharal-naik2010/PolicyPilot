@@ -9,9 +9,11 @@ Ask *"46M, planned knee replacement, policy is 14 months old. Am I covered?"* Po
 the insurer's policy wording, finds the 24-month waiting period for joint replacement (clause
 5.1.2, page 30), checks the arithmetic with a tool, and returns **Reject**, citing that clause.
 
-**Eval result: 25/25 hand-labelled claims correct, 100% citation recall, every citation
-grounded in retrieved text.** It went from 84% to 100% over three measured iterations; the
-[eval history](evals/results/HISTORY.md) explains what each failure taught.
+**Eval result: 32/33 hand-labelled claims correct across two insurers' policies, 100% citation
+recall, every citation grounded in retrieved text.** Accuracy went from 84% to 100% over three
+measured iterations. A second policy then exposed a missed co-pay (a ₹40,000 overpayment), which
+was fixed. The [eval history](evals/results/HISTORY.md) explains what each failure taught,
+including one borderline case that flips between runs.
 
 **▶ Live demo: [policypilot-llm.streamlit.app](https://policypilot-llm.streamlit.app)** (runs on Gemini's free tier, so it may ask you to wait a minute when busy)
 
@@ -65,10 +67,16 @@ exclusions, payouts with co-pay, and claims with missing information.
 | v1 | Baseline agent | 21/25 (84%) |
 | v2 | Coverage-vs-payout prompt fix | 24/25 (96%) |
 | v3 | Forced final decision on the last step | **25/25 (100%)** |
+| v4 | Co-payment search before any payout (found by the Star cases) | 24/25 (96%), plus Star **8/8** |
+
+[`evals/cases_star.jsonl`](evals/cases_star.jsonl) adds 8 claims against **Star Health Family
+Health Optima**, a policy without numbered clauses that is chunked and cited by page. Run it with
+`python -m evals.run --cases evals/cases_star.jsonl`. The one v4 miss (info-02) also failed 1 of
+3 reruns under v3; it's kept in the record rather than re-rolled.
 
 Results are cached per case, keyed on model + prompt + agent-code hash, so a change to the prompt
 or the code re-runs only what it affects. CI runs a 3-case smoke eval with a minimum-accuracy gate.
-Known limitations (the eval author also tuned the prompt; one run per case; one labelled policy)
+Known limitations (the eval author also tuned the prompt; one run per case; a small second set)
 are listed in [HISTORY.md](evals/results/HISTORY.md#limitations-be-honest-about-these).
 
 ## LLMOps
@@ -78,7 +86,7 @@ Hosted models change underneath you, and prompts are code, so the pipeline treat
 | Practice | Where |
 |---|---|
 | **Eval gate on every push and PR**: 3 real claims, must score ≥66% to merge | [`ci.yml`](.github/workflows/ci.yml) → `eval-smoke` |
-| **Nightly drift detection**: all 25 claims re-run against the committed baseline; the job fails (and GitHub emails) if accuracy drops more than 2 cases, and the report lists exactly which cases flipped | [`nightly-eval.yml`](.github/workflows/nightly-eval.yml), `evals/run.py --baseline` |
+| **Nightly drift detection**: all 33 claims (both policies) re-run against the committed baselines; the job fails (and GitHub emails) if accuracy drops more than 2 cases, and the report lists exactly which cases flipped | [`nightly-eval.yml`](.github/workflows/nightly-eval.yml), `evals/run.py --baseline` |
 | **Continuous delivery**: every merge to `main` publishes a versioned image (`:sha` and `:latest`) to GitHub Container Registry | `ci.yml` → `docker` |
 | **Observability**: per-query tokens, LLM calls, latency, estimated cost and guardrail hits, with a monitoring page in the app | `policypilot/telemetry.py`, `ui/monitoring.py` |
 | **Reproducible evals**: results cached on model + prompt + agent-code hash, so changing any of them re-runs exactly what it affects | `evals/run.py` |

@@ -9,7 +9,7 @@ import streamlit as st
 from google.genai import errors
 
 from policypilot.agent import run_agent
-from policypilot.bootstrap import ensure_index
+from policypilot.bootstrap import ensure_all
 from policypilot.config import DEFAULT_SOURCE, MODEL
 from policypilot.quota import quota_kind
 from policypilot.schemas import AgentResult, Step
@@ -42,12 +42,15 @@ VERDICT = {
     "reject": ("✕", "Rejected"),
     "needs_more_info": ("?", "Needs more information"),
 }
-POLICY_NAMES = {"ReAssure30_Policy_Wordings": "Niva Bupa ReAssure 3.0"}
+POLICY_NAMES = {
+    "ReAssure30_Policy_Wordings": "Niva Bupa ReAssure 3.0",
+    "01-FHO-Insurance-policy-wordings": "Star Health Family Health Optima",
+}
 
 
-@st.cache_resource(show_spinner="Preparing the policy (first start only)...")
+@st.cache_resource(show_spinner="Preparing the policies (first start only)...")
 def bootstrap() -> None:
-    ensure_index(DEFAULT_SOURCE)
+    ensure_all()
 
 
 bootstrap()
@@ -101,7 +104,8 @@ st.markdown(
 )
 
 # ---------------- Policy ----------------
-sources = list_sources(SESSION)  # public policies + this session's uploads only
+# Public policies + this session's uploads only; default first, private uploads last.
+sources = sorted(list_sources(SESSION), key=lambda s: (s != DEFAULT_SOURCE, is_private(s), s))
 preferred = st.session_state.get("selected_source", DEFAULT_SOURCE)
 if st.session_state.get("policy") not in sources:
     st.session_state.policy = preferred if preferred in sources else sources[0]
@@ -214,8 +218,15 @@ def render(result: AgentResult, source: str) -> None:
                 if c.verified
                 else '<span class="pp-unverified">not retrieved, check manually</span>'
             )
+            # Page-chunked policies (no numbered clauses) cite pages as "p10".
+            is_page = c.clause_id.startswith("p") and c.clause_id[1:].split("#")[0].isdigit()
+            name = (
+                f"Page {c.page}"
+                if is_page
+                else f"Clause {html.escape(c.clause_id)} · page {c.page}"
+            )
             parts.append(
-                f"<details><summary>Clause {html.escape(c.clause_id)} · page {c.page}{flag}"
+                f"<details><summary>{name}{flag}"
                 f'</summary><div class="pp-clause">{html.escape(text)}</div></details>'
             )
     parts.append("</div>")

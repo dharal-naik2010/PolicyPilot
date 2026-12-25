@@ -32,8 +32,10 @@ RESULTS_DIR = ROOT / "results"
 PAUSE_S = 3  # between uncached cases, to stay polite with free-tier rate limits
 
 
-def load_cases(tag: str | None = None, ids: list[str] | None = None) -> list[dict]:
-    cases = [json.loads(line) for line in CASES_PATH.read_text().splitlines() if line.strip()]
+def load_cases(
+    tag: str | None = None, ids: list[str] | None = None, path: Path = CASES_PATH
+) -> list[dict]:
+    cases = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
     if tag:
         cases = [c for c in cases if tag in c.get("tags", [])]
     if ids:
@@ -189,7 +191,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--tag")
     parser.add_argument("--ids", type=lambda s: s.split(","))
-    parser.add_argument("--source", default=DEFAULT_SOURCE)
+    parser.add_argument(
+        "--cases", type=Path, default=CASES_PATH, help="JSONL file of labelled cases"
+    )
+    parser.add_argument(
+        "--source", default=DEFAULT_SOURCE, help="policy for cases without a 'source' field"
+    )
     parser.add_argument("--no-cache", action="store_true")
     parser.add_argument("--min-accuracy", type=float)
     parser.add_argument("--name", help="report name (default: tag or 'full')")
@@ -199,11 +206,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    cases = load_cases(args.tag, args.ids)
+    cases = load_cases(args.tag, args.ids, args.cases)
     rows = []
     for i, case in enumerate(cases, start=1):
         try:
-            result, cached = run_case(case, args.source, use_cache=not args.no_cache)
+            source = case.get("source", args.source)
+            result, cached = run_case(case, source, use_cache=not args.no_cache)
         except Exception as exc:  # retries already waited ~1 min, so this is persistent
             print(f"[{i}/{len(cases)}] {case['id']}: ERROR {describe_error(exc)}")
             break
