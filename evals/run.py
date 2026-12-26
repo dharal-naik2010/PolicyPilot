@@ -81,18 +81,22 @@ def score(case: dict, result: AgentResult) -> dict:
     must = case.get("must_cite", [])
     expected_payout = case.get("expected_payout_inr")
     u = result.usage
+    correct = bool(d) and d.decision == case["expected_decision"]
+    payout_ok = (
+        (d is not None and d.payout_inr == expected_payout) if expected_payout is not None else None
+    )
     return {
         "id": case["id"],
         "expected": case["expected_decision"],
         "got": d.decision if d else None,
-        "correct": bool(d) and d.decision == case["expected_decision"],
+        "correct": correct,
+        # right decision AND right payout; a case with no expected payout is judged on decision
+        "fully_correct": correct and payout_ok is not False,
         "citation_recall": (sum(_cites(cited, m) for m in must) / len(must)) if must else None,
         "grounded": (sum(c.verified for c in d.citations) / len(d.citations))
         if d and d.citations
         else None,
-        "payout_ok": (d is not None and d.payout_inr == expected_payout)
-        if expected_payout is not None
-        else None,
+        "payout_ok": payout_ok,
         "cited": sorted(cited),
         "must_cite": must,
         "llm_calls": u.llm_calls,
@@ -112,6 +116,7 @@ def summarize(rows: list[dict]) -> dict:
         "model": MODEL,
         "cases": len(rows),
         "accuracy": _mean([r["correct"] for r in rows]),
+        "fully_correct_accuracy": _mean([r["fully_correct"] for r in rows]),
         "citation_recall": _mean([r["citation_recall"] for r in rows]),
         "grounded_citation_rate": _mean([r["grounded"] for r in rows]),
         "payout_accuracy": _mean([r["payout_ok"] for r in rows]),
@@ -145,8 +150,9 @@ def write_report(
 ) -> Path:
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     payload = {"summary": summary, "rows": rows, "comparison": comparison}
-    (RESULTS_DIR / f"{name}.json").write_text(json.dumps(payload, indent=2))
+    (RESULTS_DIR / f"{name}.json").write_text(json.dumps(payload, indent=2), encoding="utf-8")
     correct = sum(r["correct"] for r in rows)
+    fully_correct = sum(r["fully_correct"] for r in rows)
     lines = [
         f"# PolicyPilot eval: {name}",
         "",
@@ -155,6 +161,8 @@ def write_report(
         "| Metric | Value |",
         "|---|---|",
         f"| Decision accuracy | **{correct}/{len(rows)} ({_pct(summary['accuracy'])})** |",
+        f"| Fully correct (decision and payout) | "
+        f"{fully_correct}/{len(rows)} ({_pct(summary['fully_correct_accuracy'])}) |",
         f"| Citation recall (must-cite clauses found) | {_pct(summary['citation_recall'])} |",
         f"| Grounded citations (cited clause was retrieved) | "
         f"{_pct(summary['grounded_citation_rate'])} |",
@@ -183,7 +191,7 @@ def write_report(
             f"{', '.join(r['cited'])} | {r['total_tokens']:,} |"
         )
     path = RESULTS_DIR / f"{name}.md"
-    path.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
 
 

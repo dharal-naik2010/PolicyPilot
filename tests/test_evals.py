@@ -37,6 +37,49 @@ def test_score_checks_decision_citations_and_grounding():
     assert row["grounded"] == 0.5
 
 
+def _approve(payout_inr: int | None) -> AgentResult:
+    decision = Decision(decision="approve", payout_inr=payout_inr, citations=[], justification="")
+    return AgentResult(query="q", source="s", decision=decision, steps=[], usage=Usage())
+
+
+def test_fully_correct_needs_right_decision_and_payout():
+    case = {"id": "x", "expected_decision": "approve", "expected_payout_inr": 160000}
+    row = score(case, _approve(160000))
+    assert row["correct"] is True
+    assert row["payout_ok"] is True
+    assert row["fully_correct"] is True
+
+
+def test_fully_correct_is_false_when_payout_is_wrong():
+    case = {"id": "x", "expected_decision": "approve", "expected_payout_inr": 160000}
+    row = score(case, _approve(200000))
+    assert row["correct"] is True  # unchanged: decision alone
+    assert row["payout_ok"] is False
+    assert row["fully_correct"] is False
+
+
+def test_fully_correct_without_expected_payout_uses_decision_only():
+    case = {"id": "x", "expected_decision": "approve"}
+    row = score(case, _approve(50000))
+    assert row["payout_ok"] is None
+    assert row["fully_correct"] is True
+    wrong = score({"id": "y", "expected_decision": "reject"}, _approve(50000))
+    assert wrong["fully_correct"] is False
+
+
+def test_summarize_and_report_include_fully_correct(tmp_path, monkeypatch):
+    import evals.run as run
+
+    monkeypatch.setattr(run, "RESULTS_DIR", tmp_path)
+    case = {"id": "x", "expected_decision": "approve", "expected_payout_inr": 160000}
+    rows = [score(case, _approve(160000)), score({**case, "id": "y"}, _approve(200000))]
+    summary = run.summarize(rows)
+    assert summary["accuracy"] == 1.0
+    assert summary["fully_correct_accuracy"] == 0.5
+    report = run.write_report(rows, summary, "t").read_text(encoding="utf-8")
+    assert "| Fully correct (decision and payout) | 1/2 (50%) |" in report
+
+
 def test_describe_error_names_the_quota():
     from policypilot.quota import describe_error as _describe_error
 
